@@ -4,6 +4,7 @@ import ClassDispositionPage from './pages/ClassDispositionPage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import HomePage from './pages/HomePage'
+import HelpPage from './pages/HelpPage'
 import RoomPage from './pages/RoomPage'
 import HistoryPage from './pages/HistoryPage'
 import TestPage from './pages/TestPage'
@@ -22,6 +23,7 @@ function App() {
         <Route path="/Room" element={<RoomPage />} />
         <Route path="/ClassDisposition" element={<ClassDispositionPage />} />
         <Route path="/History" element={<HistoryPage />} />
+        <Route path="/Help" element={<HelpPage />} />
         <Route path="/Promo" element={<PromoPage />} />
         <Route path="/Promo/:id" element={<PromoDetailPage />} />
         <Route path="/Profile" element={<ProfilePage />} />
