@@ -1,12 +1,13 @@
 import { useLocation } from 'react-router'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { intToExcelCol } from 'excel-column-name'
 
 interface SeatData {
-  row: number;
-  column: number;
-  type: 'AVAILABLE' | 'FORBIDDEN';
-  equipment: string[];
+  row: number
+  column: number
+  type: 'AVAILABLE' | 'FORBIDDEN'
+  equipment: string[]
 }
 
 interface RoomState {
@@ -21,7 +22,7 @@ type CellStatus = 'disponible' | 'interdite' | 'prise' | 'couloir'
 const STATUS_COLORS: Record<CellStatus, string> = {
   disponible: 'bg-[#AAD690]',
   interdite: 'bg-[#A84747]',
-  prise: 'bg-[#EDEB87]',
+  prise: 'bg-[#AAD690]',
   couloir: 'bg-[#FCFCFC] border-2 border-[#F0F0F0]',
 }
 
@@ -29,6 +30,7 @@ function ClassDispositionPage() {
   const navigate = useNavigate()
   const dialogRefHelp = useRef<HTMLDialogElement>(null)
   const dialogChoicePlacementSingle = useRef<HTMLDialogElement>(null)
+  const dialogChoicePlacementSingleArangement = useRef<HTMLDialogElement>(null)
   const location = useLocation()
   const data = location.state as RoomState | null
   const [isMultiple, setIsMultiple] = useState(false)
@@ -38,6 +40,8 @@ function ClassDispositionPage() {
   const [selectedCell, setSelectedCell] = useState<{ row: number; column: number } | null>(null)
   const [selectedCells, setSelectedCells] = useState<string[]>([])
   const [cellStatuses, setCellStatuses] = useState<Record<string, CellStatus>>({})
+  // Le statut et les équipements sont indépendants ; une place peut cumuler PMR et prise.
+  const [cellEquipment, setCellEquipment] = useState<Record<string, string[]>>({})
 
   useEffect(() => {
     if (!data?.id) return
@@ -46,14 +50,17 @@ function ClassDispositionPage() {
       .then((room: RoomState | null) => {
         if (!room?.seats) return
         const initialStatuses: Record<string, CellStatus> = {}
-        const seatMap = new Map<string, SeatData['type']>()
+        const seatMap = new Map<string, SeatData>()
+        const initialEquipment: Record<string, string[]> = {}
         for (const s of room.seats) {
-          seatMap.set(`${s.row}-${s.column}`, s.type)
+          seatMap.set(`${s.row}-${s.column}`, s)
         }
         for (let r = 0; r < Number(data.rows); r++) {
           for (let c = 0; c < Number(data.columns); c++) {
             const key = `${r}-${c}`
-            const seatType = seatMap.get(key)
+            const seat = seatMap.get(key)
+            const seatType = seat?.type
+            initialEquipment[key] = (seat?.equipment ?? []).filter((item) => item === 'PRM' || item === 'POWER_OUTLET')
             if (!seatType) {
               if (r < room.rows && c < room.columns) {
                 initialStatuses[key] = 'couloir'
@@ -62,7 +69,7 @@ function ClassDispositionPage() {
               }
             } else if (seatType === 'FORBIDDEN') {
               initialStatuses[key] = 'interdite'
-            } else if (seatType === 'POWER_OUTLET') {
+            } else if (seat?.equipment?.includes('POWER_OUTLET')) {
               initialStatuses[key] = 'prise'
             } else {
               initialStatuses[key] = 'disponible'
@@ -70,6 +77,7 @@ function ClassDispositionPage() {
           }
         }
         setCellStatuses(initialStatuses)
+        setCellEquipment(initialEquipment)
       })
       .catch((err) => console.error('Erreur chargement salle :', err))
   }, [data?.id, data?.rows, data?.columns])
@@ -95,6 +103,7 @@ function ClassDispositionPage() {
   const handleSelectStatus = (status: CellStatus) => {
     if (selectedCell) {
       const key = `${selectedCell.row}-${selectedCell.column}`
+      setCellEquipment((prev) => ({ ...prev, [key]: [] }))
       setCellStatuses((prev) => ({
         ...prev,
         [key]: status,
@@ -103,7 +112,40 @@ function ClassDispositionPage() {
     dialogChoicePlacementSingle.current?.close()
   }
 
+  function toggleEquipment(equipment: 'PRM' | 'POWER_OUTLET') {
+    if (!selectedCell) return
+    const key = `${selectedCell.row}-${selectedCell.column}`
+    const current = cellEquipment[key] ?? []
+    const next = current.includes(equipment)
+      ? current.filter((item) => item !== equipment)
+      : [...current, equipment]
+    setCellEquipment((prev) => ({ ...prev, [key]: next }))
+    // Choisir un équipement sur un couloir crée une place disponible.
+    setCellStatuses((prev) => ({ ...prev, [key]: next.includes('POWER_OUTLET') ? 'prise' : 'disponible' }))
+  }
+
   const handleMultipleStatusChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const value = e.target.value
+    if (selectedCells.length === 0) return
+    if (value === 'PRM' || value === 'POWER_OUTLET') {
+      // Ajouter sans doublons ni perte des autres aménagements.
+      setCellEquipment((prev) => {
+        const updated = { ...prev }
+        for (const key of selectedCells) {
+          updated[key] = [...new Set([...(prev[key] ?? []), value])]
+        }
+        return updated
+      })
+      setCellStatuses((prev) => {
+        const updated = { ...prev }
+        for (const key of selectedCells) {
+          updated[key] = value === 'POWER_OUTLET' || prev[key] === 'prise' ? 'prise' : 'disponible'
+        }
+        return updated
+      })
+      e.target.value = ''
+      return
+    }
     const status = e.target.value as CellStatus
     if (!status || selectedCells.length === 0) return
 
@@ -111,6 +153,15 @@ function ClassDispositionPage() {
       const updated = { ...prev }
       for (const key of selectedCells) {
         updated[key] = status
+      }
+      return updated
+    })
+    setCellEquipment((prev) => {
+      const updated = { ...prev }
+      for (const key of selectedCells) {
+        updated[key] = status === 'prise'
+          ? [...new Set([...(prev[key] ?? []), 'POWER_OUTLET'])]
+          : []
       }
       return updated
     })
@@ -161,14 +212,11 @@ function ClassDispositionPage() {
         const status = cellStatuses[`${r}-${c}`] ?? 'disponible'
         if (status === 'couloir') continue
 
-        const type: SeatData['type'] =
-          status === 'interdite'
-            ? 'FORBIDDEN'
-            : status === 'prise'
-              ? 'POWER_OUTLET'
-              : 'AVAILABLE'
-
-        seats.push({ row: r, column: c, type })
+        // Les équipements ne sont plus envoyés comme un type de place.
+        const type: SeatData['type'] = status === 'interdite' ? 'FORBIDDEN' : 'AVAILABLE'
+        const equipment = (cellEquipment[`${r}-${c}`] ?? []).filter((item) => item === 'PRM' || item === 'POWER_OUTLET')
+        if (status === 'prise' && !equipment.includes('POWER_OUTLET')) equipment.push('POWER_OUTLET')
+        seats.push({ row: r, column: c, type, equipment })
       }
     }
 
@@ -209,13 +257,15 @@ function ClassDispositionPage() {
   }
 
   return (
-    <div className='flex flex-col h-[calc(100vh-130px)] p-5 overflow-hidden'>
-      <div className='grid grid-cols-3 items-start'>
-        <div>
-          <div className='flex gap-4'><h1 className='text-4xl'>Configuration des placements</h1><img onClick={() => dialogRefHelp.current?.showModal()} src="/question-circle.svg" alt="" className='w-5 h-auto'/></div>
-          <h2>Salle {data.name}</h2>
+    <div className='flex flex-between h-[calc(100vh-130px)] overflow-hidden'>
+      {/* Partie gauche : Parametres */}
+      <div className='flex-1 grid grid-rows-3 items-start bg-gray-200 p-10 rounded-r-2xl'>
+        <div className='flex flex-col items-center justify-self-center self-center text-center'>
+          <div className='pb-3'><h1 className='text-4xl'>Configuration des placements</h1></div>
+          <h2 className='text-xl'>Salle {data.name}</h2>
+          <p className='flex gap-2 text-l cursor-pointer mt-3 hover:font-bold' onClick={() => dialogRefHelp.current?.showModal()}><img src="/question-circle.svg" alt="" className='w-5 h-auto'/>Help</p>
         </div>
-        <div className='justify-self-center flex flex-col items-center'>
+        <div className='justify-self-center flex flex-col items-center mt-10'>
           <h2 className='text-center text-xl pb-2'>Type de sélection</h2>
           <div className='flex gap-5 p-2 rounded-md'>
             <h3 className={`pt-1 text-l ${isMultiple ? 'font-normal' : 'font-bold'}`}>Simple</h3>
@@ -238,127 +288,160 @@ function ClassDispositionPage() {
                     ? 'Sélectionnez des cases...'
                     : `Appliquer aux ${selectedCells.length} emplacement(s)`}
                 </option>
-                <option value="disponible">Place disponible</option>
-                <option value="interdite">Place interdite</option>
-                <option value="prise">Place avec une prise</option>
-                <option value="couloir">Couloir</option>
+                <optgroup label="Statut">
+                  <option value="disponible">Place disponible</option>
+                  <option value="interdite">Place interdite</option>
+                  <option value="couloir">Couloir</option>
+                </optgroup>
+                <optgroup label="Ajouter un aménagement">
+                  <option value="POWER_OUTLET">Prise électrique</option>
+                  <option value="PRM">Accès PMR</option>
+                </optgroup>
               </select>
             </div>
           )}
         </div>
-        <div className='flex flex-col gap-3 justify-self-end'>
-          <div className='flex gap-1'>
-            <div className='w-5 h-5 bg-[#AAD690] rounded-md'></div>
-            <p>Place disponible</p>
+        <div className='flex justify-around gap-10 justify-self-center'>
+          <div>
+            <div className='flex gap-1'>
+              <div className='w-5 h-5 bg-[#AAD690] rounded-md'></div>
+              <p>Place disponible</p>
+            </div>
+            <div className='flex gap-1'>
+              <div className='w-5 h-5 bg-[#A84747] rounded-md'></div>
+              <p>Place interdite</p>
+            </div>
+            <div className='flex gap-1'>
+              <div className='w-5 h-5 bg-[#FCFCFC] border-2 border-[#F0F0F0] rounded-md'></div>
+              <p>Couloir</p>
+            </div>
           </div>
-          <div className='flex gap-1'>
-            <div className='w-5 h-5 bg-[#A84747] rounded-md'></div>
-            <p>Place interdite</p>
-          </div>
-          <div className='flex gap-1'>
-            <div className='w-5 h-5 bg-[#EDEB87] rounded-md'></div>
-            <p>Place avec une prise</p>
-          </div>
-          <div className='flex gap-1'>
-            <div className='w-5 h-5 bg-[#FCFCFC] border-2 border-[#F0F0F0] rounded-md'></div>
-            <p>Couloir</p>
+          <div>
+            <div className='flex gap-1'>
+              <img src="/light.svg" alt="" />
+              <p>Prise Electrique</p>
+            </div>
+            <div className='flex gap-1'>
+              <img src="/person-wheelchair.svg" alt="" />
+              <p>Accès PMR</p>
+            </div>
           </div>
         </div>
+        <div className='flex justify-center mt-5'>
+          <button onClick={saveRoom} disabled={loading} className='cursor-pointer text-center text-white border-2 border-gray-900 px-10 py-2 rounded-md bg-[#B51621] hover:bg-[#D43B46] hover:border-gray-700'>
+            {loading ? 'Sauvegarde en cours…' : `Sauvegarder`}
+          </button>
+        </div>
       </div>
-      <div className='bg-gray-200 flex justify-center p-3 mx-[45%] mt-10 rounded-md'>
-        <h2>Bureau</h2>
-      </div>
-      <div className='flex-1 min-h-0 w-full overflow-auto flex'>
-        <div
-          className='grid gap-2 m-auto pr-10'
-          style={{
-            '--cell-size': `clamp(1.5rem, min(4rem, calc((100vh - 340px) / ${Number(data.rows)}), calc((100vw - 160px) / ${Number(data.columns)})), 4rem)`,
-            gridTemplateColumns: `2rem repeat(${Number(data.columns)}, var(--cell-size))`,
-            gridTemplateRows: `2rem repeat(${Number(data.rows)}, var(--cell-size))`,
-          } as React.CSSProperties}
-        >
-          <div />
-          {Array.from({ length: Number(data.columns) }, (_, column) => (
-            <p key={`col-${column}`} onClick={() => handleColumnClick(column)} className='cursor-pointer select-none hover:font-bold hover:bg-gray-200 rounded-md flex items-center justify-center'>
-              {column + 1}
-            </p>
-          ))}
-          {Array.from({ length: Number(data.rows) }, (_, row) => (
-            <Fragment key={`row-${row}`}>
-              <p onClick={() => handleRowClick(row)} className='cursor-pointer select-none hover:font-bold hover:bg-gray-200 rounded-md flex items-center justify-center'>
-                {row + 1}
+      {/* Partie droite : Plan */}
+      <div className='flex flex-3 flex-col min-w-0 min-h-0 p-5'>
+        <div className='bg-gray-100 flex justify-center p-3 mx-[45%] mb-10 mb-2 rounded-md'>
+          <h2>Bureau</h2>
+        </div>
+        <div role="region" aria-label="Grille des places" tabIndex={0} className='flex flex-1 min-h-0 w-full overflow-auto'>
+          <div
+            className='grid w-max h-max shrink-0 gap-2 m-auto pr-10'
+            style={{
+              '--cell-size': `clamp(1.5rem, min(4rem, calc((100vh - 340px) / ${Number(data.rows)}), calc((100vw - 160px) / ${Number(data.columns)})), 4rem)`,
+              gridTemplateColumns: `2rem repeat(${Number(data.columns)}, var(--cell-size))`,
+              gridTemplateRows: `2rem repeat(${Number(data.rows)}, var(--cell-size))`,
+            } as React.CSSProperties}
+          >
+            <div />
+            {Array.from({ length: Number(data.columns) }, (_, column) => (
+              <p key={`col-${column}`} onClick={() => handleColumnClick(column)} className='cursor-pointer select-none hover:font-bold hover:bg-gray-200 rounded-md flex items-center justify-center'>
+                {intToExcelCol(column + 1)}
               </p>
-              {Array.from({ length: Number(data.columns) }, (_, column) => {
-                const key = `${row}-${column}`
-                const status = cellStatuses[key]
-                const colorClass = status ? STATUS_COLORS[status] : 'bg-gray-200'
-                const isSelected = isMultiple && selectedCells.includes(key)
+            ))}
+            {Array.from({ length: Number(data.rows) }, (_, row) => (
+              <Fragment key={`row-${row}`}>
+                <p onClick={() => handleRowClick(row)} className='cursor-pointer select-none hover:font-bold hover:bg-gray-200 rounded-md flex items-center justify-center'>
+                  {row + 1}
+                </p>
+                {Array.from({ length: Number(data.columns) }, (_, column) => {
+                  const key = `${row}-${column}`
+                  const status = cellStatuses[key]
+                  // Les équipements sont indiqués par les icônes, sans changer le fond disponible.
+                  const colorClass = STATUS_COLORS[status ?? 'disponible']
+                  const isSelected = isMultiple && selectedCells.includes(key)
 
-                return (
-                  <div
-                    key={key}
-                    onClick={(e) => handleCellClick(e, row, column)}
-                    className={`cursor-pointer rounded-md ${colorClass} ${isSelected ? 'ring-3 ring-blue-500' : ''}`}
-                  ></div>
-                )
-              })}
-            </Fragment>
-          ))}
+                  return (
+                    <div
+                      key={key}
+                      onClick={(e) => handleCellClick(e, row, column)}
+                      className={`flex flex-col gap-1 p-1 cursor-pointer rounded-md ${colorClass} ${isSelected ? 'ring-3 ring-blue-500' : ''}`}
+                      title={(cellEquipment[key] ?? []).join(', ')}
+                    >{cellEquipment[key]?.includes('PRM') && <span><img src="/person-wheelchair.svg" alt="" /></span>}{cellEquipment[key]?.includes('POWER_OUTLET') && <span><img src="/light.svg" alt="" /></span>}</div>
+                  )
+                })}
+              </Fragment>
+            ))}
+          </div>
         </div>
+        {error && (
+          <p className="text-center text-red-600 font-bold pb-3">{error}</p>
+        )}
       </div>
-      {error && (
-        <p className="text-center text-red-600 font-bold pb-3">{error}</p>
-      )}
-      <div className='flex justify-center'>
-        <button
-          onClick={saveRoom}
-          disabled={loading}
-          className='cursor-pointer text-center text-white border-2 border-gray-900 px-10 py-2 rounded-md bg-[#B51621] hover:bg-[#D43B46] hover:border-gray-700'
-        >
-          {loading ? 'Sauvegarde en cours…' : `Sauvegarder la salle ${data.name}`}
-        </button>
-      </div>
-
-      <dialog ref={dialogRefHelp} className="m-auto w-3/4 h-fit rounded-md bg-transparent backdrop:bg-black/50">
-        <div className='bg-gray-200/90 p-5'>
+      
+      
+      {/* Aide */}
+      <dialog ref={dialogRefHelp} className="m-auto w-3/4 h-fit rounded-xl bg-transparent backdrop:bg-black/50">
+        <div className='bg-gray-200/95 p-5'>
           <div className='flex justify-between'>
             <h1 className='text-3xl text-center pb-5'>Comment utiliser ce configurateur ?</h1>
             <img onClick={() => dialogRefHelp.current?.close()} src="/x-circle-fill.svg" alt="" className='justify-self-end block w-7 h-auto cursor-pointer'/>
           </div>
           <h2 className='pt-5 font-bold text-xl pb-2'>Status des emplacements</h2>
-          <p>Chaquns de ces carrés représente un emplacement. Il peut être : 
-            <br /> - Une place disponible : Une place qui sera attribuée à un élève sans condition particulière
-            <br /> - Une place avec une prise disponible : Une place qui sera attribuée à un élève qui à besoin d'avoir accès à un ordinateur
+          <p className=''>Chaquns de ces carrés représente un emplacement. Il peut être : </p>
+          <p className='pl-5'>  
+            - Une place disponible : Une place qui sera attribuée à un élève sans condition particulière
             <br /> - Une place interdite : Une place qui sera pas attribuée pour x raisons
             <br /> - Un couloir : Une place qui ne peux donc pas être attribuée à un éleve
-            <br /><span className='font-bold'>En cliquant sur une case, vous pourrez changer le status d'un emplacement avec les choix ci-dessus.</span>
+          </p>
+          <p>Si un emplacement est une place disponible, il est possible de lui attribuer des options : </p>
+          <p className='pl-5'>
+             - PMR : Une place prioritaire pour les personnes à mobilité réduites
+            <br /> - Prise électrique : Une place prioritaire pour les personnes nécéssitant une prise électrique (ordinateur, appareil médical, ...)
           </p>
           <h2 className='pt-10 font-bold text-xl pb-2'>Mode de sélection</h2>
-          <p>2 modes de sélection sont possibles grace au switch en haut de la page: 
-            <br /><span className='font-bold'>Selection unique</span>
-            <br />Vous cliquez sur l'emplacement désiré, un menu s'ouvre et vous choisissez le status de cet emplacement.
-            <br /><span className='font-bold '>Selection multiple</span>
-            <br />Vous sélectionnez un ou plusieurs emplacements réprésentés par un contour bleu en cliquant sur l'emplacement désiré. Il est également possible de sélectionner une ligne / colonne d'emplacements en cliquant sur son numéro.
-            <br />Une fois la sélection faite, vous choisissez dans le menu déroulant en haut de la page le status de l'emplacement qui s'appliquera à la sélection.
+          <p className='pb-2'>2 modes de sélection sont possibles grace au switch en haut de la page:</p> 
+          <p>
+            <div className='pb-2'>
+              <span className='font-bold'>Selection unique</span>
+              <br />Vous cliquez sur l'emplacement désiré, un menu s'ouvre et vous choisissez le status de cet emplacement. <br /> Si vous souhaitez ajouter un aménagement, cliquez sur aménagement et une deuxième fenêtre apparaitra avec les aménagements possible. Cliquez sur retour pour revenir au menu d'avant.
+            </div>
+            <div>
+              <span className='font-bold'>Selection multiple</span>
+              <br />Vous sélectionnez un ou plusieurs emplacements réprésentés par un contour bleu en cliquant sur l'emplacement désiré. Il est également possible de sélectionner une ligne / colonne d'emplacements en cliquant sur son numéro.
+              <br />Une fois la sélection faite, vous choisissez dans le menu déroulant en haut de la page le status de l'emplacement qui s'appliquera à la sélection.
+            </div>
           </p>
           <br />
-          <h2 className='pt-10 font-bold text-xl pb-2'>Une fois le plan de classe terminé, cliquez sur le bouton "Sauvgarder la salle" en bas de la page pour sauvegarder la salle.</h2>
+          <h2 className='pt-10 font-bold text-xl pb-2'>Une fois le plan de classe terminé, cliquez sur le bouton "Sauvegarder la salle" en bas de la page pour sauvegarder la salle.</h2>
         </div>
       </dialog>
-
-      <dialog
-        ref={dialogChoicePlacementSingle}
-        onClick={(e) => { if (e.target === dialogChoicePlacementSingle.current) dialogChoicePlacementSingle.current?.close() }}
-        style={{ left: `${menuPos.x}px`, top: `${menuPos.y}px` }}
-        className="m-0 fixed w-50 h-min rounded-md bg-transparent backdrop:bg-black/50"
-      >
+      
+      {/* Dialog placement */}
+      <dialog ref={dialogChoicePlacementSingle} onClick={(e) => { if (e.target === dialogChoicePlacementSingle.current) dialogChoicePlacementSingle.current?.close() }} style={{ left: `${menuPos.x}px`, top: `${menuPos.y}px` }} className="m-0 fixed w-50 h-min rounded-md bg-transparent backdrop:bg-black/50">
         <div className='p-2 bg-gray-600/75'>
           <p className='text-center pt-2 pb-4 text-xl text-white'>Statut du placement</p>
           <div className='rounded-md cursor-pointer'>
-            <p onClick={() => handleSelectStatus('disponible')} className='bg-[#AAD690] hover:bg-[#BFE3A8] p-2'>Disponible</p>
-            <p onClick={() => handleSelectStatus('interdite')} className='bg-[#A84747] hover:bg-[#B56060] p-2 text-white'>Interdite</p>
-            <p onClick={() => handleSelectStatus('prise')} className='bg-[#EDEB87] hover:bg-[#FAF8B1] p-2'>Avec Prise</p>
-            <p onClick={() => handleSelectStatus('couloir')} className='bg-[#EBEBEB] hover:bg-[#F5F5F5] p-2'>Couloir</p>
+            <div className='flex gap-2 bg-[#AAD690] hover:bg-[#BFE3A8] p-2'><img src="/valid.png" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p onClick={() => handleSelectStatus('disponible')}>Disponible</p></div>
+            <div className='flex gap-2 bg-[#A84747] hover:bg-[#B56060] p-2'><img src="/cross.png" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p onClick={() => handleSelectStatus('interdite')}>Interdite</p></div>
+            <div className='flex gap-2 bg-[#EBEBEB] hover:bg-[#F5F5F5] p-2'><img src="/empty.png" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p onClick={() => handleSelectStatus('couloir')}>Couloir</p></div>
+            <div onClick={() => {dialogChoicePlacementSingle.current?.close(); dialogChoicePlacementSingleArangement.current?.showModal()}} className='flex gap-2 bg-[#8F72B0] hover:bg-[#A08ABA] p-2'><img src="/chair.png" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p>Aménagement(s)</p></div>
+          </div>
+        </div>
+      </dialog>
+      
+      {/* Dialog placement dispo */}
+      <dialog ref={dialogChoicePlacementSingleArangement} onClick={(e) => { if (e.target === dialogChoicePlacementSingleArangement.current) dialogChoicePlacementSingleArangement.current?.close() }} style={{ left: `${menuPos.x}px`, top: `${menuPos.y}px` }} className="m-0 fixed w-50 h-min rounded-md bg-transparent backdrop:bg-black/50">
+        <div className='p-2 bg-gray-600/75'>
+          <p className='text-center pt-2 pb-4 text-xl text-white'>Type d'aménagement</p>
+          <div className='rounded-md cursor-pointer'>
+            <div onClick={() => toggleEquipment('POWER_OUTLET')} className='flex gap-2 bg-[#A1A1A1] hover:bg-[#BFBFBF] p-2'><img src="/light.svg" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p className='text-gray-700'>Prise électrique {selectedCell && cellEquipment[`${selectedCell.row}-${selectedCell.column}`]?.includes('POWER_OUTLET') ? '✓' : ''}</p></div>
+            <div onClick={() => toggleEquipment('PRM')} className='flex gap-2 bg-[#D4D4D4] hover:bg-[#E3E3E3] p-2'><img src="/person-wheelchair.svg" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p className='text-gray-700'>Accès PMR {selectedCell && cellEquipment[`${selectedCell.row}-${selectedCell.column}`]?.includes('PRM') ? '✓' : ''}</p></div>
+            <div onClick={() => {dialogChoicePlacementSingleArangement.current?.close(); dialogChoicePlacementSingle.current?.showModal()}} className='flex justify-center gap-2 bg-[#A1A1A1] hover:bg-[#BFBFBF] p-2'><img src="/exit.svg" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p className='text-gray-700'>Retour</p></div>
           </div>
         </div>
       </dialog>
