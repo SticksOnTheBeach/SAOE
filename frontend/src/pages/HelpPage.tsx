@@ -1,0 +1,28 @@
+function HelpPage() {
+  return (
+    <div className="flex min-h-[calc(100vh-64px)] justify-center ">
+      <div className="flex flex-col text-center gap-10">
+
+        <div className="flex flex-col text-center gap-2 pt-5">
+          <h1 className="text-3xl text-[#B51621]">BIENVENUE SUR SAOE</h1>
+          <h2 className="text-2xl text-[#B51621]">Le système de génération de plan de classe</h2>
+        </div> 
+
+        <div className="siwe flex flex-col gap-2">
+          <p className="text-[#B51621]">Afin de créer vos promos et groupes d'élève allez dans le menus indiqué:</p>
+          <img src="/promo.png" alt="Comment créer sa promo"  className="w-250 h-auto" />
+        </div>
+        <div className="siwe flex flex-col gap-2">
+          <p className="text-[#B51621]">Vous pouvez ensuite créer une salle de classe, ou en utiliser une déjà enregistrée:</p>
+          <img src="/salle.png" alt="Comment créer sa salle part.1"  className="h-auto w-250" />
+        </div>
+        <div className="siwe flex flex-col gap-2">
+          <p className="text-[#B51621]">Pour en créer une nouvelle:</p>
+          <img src="/ajoutsalle.png" alt="Comment créer sa salle part.2"  className="h-auto w-250" />
+        </div>
+      </div>
+
+    </div>
+  )
+}
+export default HelpPage
