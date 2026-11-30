@@ -1,7 +1,6 @@
 package fr.iutinfo.seatingplan.promo;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +24,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import fr.iutinfo.seatingplan.student.Student;
 import fr.iutinfo.seatingplan.student.StudentRepository;
-import fr.iutinfo.seatingplan.student.group.Group;
+import fr.iutinfo.seatingplan.student.group.GroupService;
+import fr.iutinfo.seatingplan.student.group.StudentGroup;
 import fr.iutinfo.seatingplan.student.particularity.Particularity;
 import fr.iutinfo.seatingplan.student.particularity.ParticularityRepository;
 import jakarta.validation.Valid;
@@ -37,28 +37,33 @@ import jakarta.validation.constraints.Size;
 @RequestMapping("/api/promos")
 public class PromoController {
 
-	
-	
+	private static final int PROMO_NAME_MAX_LENGTH = 50;
+
 	private PromoRepository promoRepository;
 	private StudentRepository studentRepository;
 	private ParticularityRepository particularityRepository;
-	
-	public record PromoCreateRequest(@NotBlank @Size(max = 50) String name) {}
+	private GroupService groupService;
 
-
-	// ce que le front envoie pour enregistrer une promo : son nom et ses étudiants.
+	// ce que le front envoie pour enregistrer une promo : son nom, ses groupes et ses étudiants.
 	// id null (ou vide) = nouvel étudiant ; les particularités sont désignées par leur id, comme pour PUT /api/students/{id}
-	public record PromoStudentRequest(String id, @NotBlank String firstName, @NotBlank String lastName, @NotNull Group groupName, List<@NotBlank String> particularityIds) {}
+	public record PromoStudentRequest(String id, @NotBlank String firstName, @NotBlank String lastName,
+									  @NotBlank @Size(max = StudentGroup.NAME_MAX_LENGTH) String groupName,
+									  List<@NotBlank String> particularityIds) {}
 
-	public record PromoUpdateRequest(@NotBlank @Size(max = 50) String name, @Valid List<@NotNull PromoStudentRequest> students) {}
+	// groups : des groupes de la promo qui n'ont (pas encore) d'étudiant ; ceux des étudiants sont rattachés tout seuls
+	public record PromoSaveRequest(@NotBlank @Size(max = PROMO_NAME_MAX_LENGTH) String name,
+								   List<@NotBlank @Size(max = StudentGroup.NAME_MAX_LENGTH) String> groups,
+								   @Valid List<@NotNull PromoStudentRequest> students) {}
 
 	// la promo enregistrée et TOUS ses étudiants (pas seulement ceux envoyés), pour que le front se remette à jour
 	public record PromoWithStudentsResponse(Promo promo, List<Student> students) {}
 
-	public PromoController(PromoRepository promoRepository, StudentRepository studentRepository, ParticularityRepository particularityRepository) {
+	public PromoController(PromoRepository promoRepository, StudentRepository studentRepository,
+						   ParticularityRepository particularityRepository, GroupService groupService) {
 		this.promoRepository = promoRepository;
 		this.studentRepository = studentRepository;
 		this.particularityRepository = particularityRepository;
+		this.groupService = groupService;
 	}
 	
 	@GetMapping()
@@ -78,15 +83,7 @@ public class PromoController {
 	}
 	
 	
-	@GetMapping("/{id}/group")
-	public List<Group> groupsOfPromo(@PathVariable Long id) {
-		Promo promo = promoRepository.findById(id).orElseThrow(() -> new PromoNotFoundException(id));
-		return Group.of(promo.getName());
-	}
-	
-	
-	
-	
+	// supprimer une promo supprime ses groupes (CascadeType.REMOVE) : leurs noms redeviennent libres
 	@DeleteMapping("/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	@Transactional
@@ -105,7 +102,7 @@ public class PromoController {
 	    promoRepository.deleteById(id);
 	}
 	
-	// permet de vider une promo de ses étudiants
+	// permet de vider une promo de ses étudiants (ses groupes restent les siens)
 	@DeleteMapping("/{id}/students")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	@Transactional
@@ -118,37 +115,52 @@ public class PromoController {
 	}
 	
 
+	/**
+	 * Crée une promo, avec ses groupes et ses étudiants s'il y en a dans la requête.
+	 * 409 si une promo porte déjà ce nom (sans tenir compte de la casse).
+	 */
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	public Promo create(@Valid @RequestBody PromoCreateRequest request) {
+	@Transactional
+	public PromoWithStudentsResponse create(@Valid @RequestBody PromoSaveRequest request) {
 	    String name = request.name().trim();
 	    if (promoRepository.existsByNameIgnoreCase(name)) {
 	        throw new ResponseStatusException(HttpStatus.CONFLICT, "Une promotion nommée " + name + " existe déjà");
 	    }
-	    return promoRepository.save(new Promo(name));
+	    // la promo est enregistrée d'abord : un groupe ne peut être rattaché qu'à une promo qui a un id
+	    return save(promoRepository.save(new Promo(name)), request);
 	}
 
 
 	/**
-	 * Enregistre une promo : renomme la promo, met à jour les étudiants envoyés avec un id et crée ceux envoyés sans id.
-	 * Les étudiants absents de la liste ne sont pas touchés (la suppression passe par les routes DELETE).
-	 * Tout est vérifié avant d'écrire quoi que ce soit : si une ligne est invalide, rien n'est enregistré.
+	 * Enregistre une promo : la renomme, rattache ses groupes, met à jour les étudiants envoyés avec un id
+	 * et crée ceux envoyés sans id. Les groupes et les étudiants absents de la requête ne sont pas touchés
+	 * (la suppression passe par les routes DELETE).
 	 */
 	@PutMapping("/{id}")
 	@Transactional
-	public PromoWithStudentsResponse update(@PathVariable Long id, @Valid @RequestBody PromoUpdateRequest request) {
+	public PromoWithStudentsResponse update(@PathVariable Long id, @Valid @RequestBody PromoSaveRequest request) {
 		Promo promo = promoRepository.findById(id).orElseThrow(() -> new PromoNotFoundException(id));
 
 		String name = request.name().trim();
 		if (promoRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "Une promotion nommée " + name + " existe déjà");
 		}
+		// le nom de la promo n'a aucun lien avec ceux de ses groupes : la renommer ne les touche pas
+		promo.setName(name);
+		return save(promoRepository.save(promo), request);
+	}
 
+	/**
+	 * Le travail commun au POST et au PUT, dans la transaction du contrôleur :
+	 * tout est vérifié avant d'écrire quoi que ce soit, et un groupe refusé (409) annule tout l'enregistrement.
+	 */
+	private PromoWithStudentsResponse save(Promo promo, PromoSaveRequest request) {
 		List<PromoStudentRequest> rows = (request.students() == null) ? List.of() : request.students();
-		Map<String, Student> current = studentRepository.findByPromoId(id).stream()
+		Map<String, Student> current = studentRepository.findByPromoId(promo.getId()).stream()
 				.collect(Collectors.toMap(Student::getId, Function.identity()));
 
-		// 1. on vérifie tout avant de modifier quoi que ce soit
+		// 1. on vérifie les étudiants envoyés avant de modifier quoi que ce soit
 		Set<String> sentIds = new HashSet<>();
 		Set<String> particularityIds = new HashSet<>();
 		for (PromoStudentRequest row : rows) {
@@ -171,55 +183,35 @@ public class PromoController {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Une des particularités demandées n'existe pas");
 		}
 
-		// un groupe n'existe que dans sa promotion (G4A seulement en BUT2) : on vérifie les groupes envoyés,
-		// mais aussi ceux des étudiants non envoyés, car renommer la promo peut les rendre invalides
-		Map<String, Group> finalGroups = new HashMap<>();
-		for (Student student : current.values()) {
-			finalGroups.put(student.getId(), student.getGroupName());
-		}
-		for (PromoStudentRequest row : rows) {
-			if (hasId(row)) {
-				finalGroups.put(row.id(), row.groupName());
-			} else if (!row.groupName().belongsTo(name)) {
-				throw wrongGroup(row.groupName(), name);
-			}
-		}
-		for (Group group : finalGroups.values()) {
-			if (group != null && !group.belongsTo(name)) {
-				throw wrongGroup(group, name);
-			}
+		// 2. les groupes : retrouvés dans la promo, créés s'ils sont libres, refusés (409) s'ils sont à une autre promo
+		List<String> declaredGroups = (request.groups() == null) ? List.of() : request.groups();
+		for (String groupName : declaredGroups) {
+			groupService.attach(promo, groupName);
 		}
 
-		// 2. tout est valide : on écrit
-		promo.setName(name);
-		promoRepository.save(promo);
-
+		// 3. les étudiants
 		List<Student> toSave = new ArrayList<>();
 		for (PromoStudentRequest row : rows) {
+			StudentGroup group = groupService.attach(promo, row.groupName());
 			List<Particularity> wanted = (row.particularityIds() == null) ? List.of()
 					: row.particularityIds().stream().distinct().map(particularities::get).toList();
 			if (hasId(row)) {
 				Student student = current.get(row.id());
 				student.setFirstName(row.firstName().trim());
 				student.setLastName(row.lastName().trim());
-				student.setGroupName(row.groupName());
+				student.setGroup(group);
 				student.setParticularities(wanted);
 				toSave.add(student);
 			} else {
-				toSave.add(new Student(row.firstName().trim(), row.lastName().trim(), row.groupName(), wanted, promo));
+				toSave.add(new Student(row.firstName().trim(), row.lastName().trim(), group, wanted, promo));
 			}
 		}
 		studentRepository.saveAll(toSave);
 
-		return new PromoWithStudentsResponse(promo, studentRepository.findByPromoId(id));
+		return new PromoWithStudentsResponse(promo, studentRepository.findByPromoId(promo.getId()));
 	}
 
 	private static boolean hasId(PromoStudentRequest row) {
 		return row.id() != null && !row.id().isBlank();
-	}
-
-	private static ResponseStatusException wrongGroup(Group group, String promoName) {
-		return new ResponseStatusException(HttpStatus.BAD_REQUEST,
-				"Le groupe " + group + " n'appartient pas à la promotion " + promoName);
 	}
 }
