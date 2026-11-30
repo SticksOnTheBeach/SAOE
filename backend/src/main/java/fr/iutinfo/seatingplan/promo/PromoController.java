@@ -85,19 +85,6 @@ public class PromoController {
 	}
 	
 	
-	/* MÉTHODE PERMETTANT DE SUPPRIMER UNE PROMO MAIS PAS DE LA VIDER, SI LA PROMO CONTIENT DES ELÈVES CETTE DERNIÈRE NE PEUT ÊTRE SUPPRIMÉE
-	@DeleteMapping("/{id}")
-	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void deletePromo(@PathVariable Long id) {
-	    if (!promoRepository.existsById(id)) {
-	        throw new PromoNotFoundException(id);
-	    }
-	    long studentCount = studentRepository.countByPromoId(id);
-	    if (studentCount > 0) {
-	        throw new ResponseStatusException(HttpStatus.CONFLICT, "Impossible de supprimer cette promo : elle contient " + studentCount + " étudiant(s)");
-	    }
-	    promoRepository.deleteById(id);
-	}*/
 	
 	
 	@DeleteMapping("/{id}")
