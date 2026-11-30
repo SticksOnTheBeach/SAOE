@@ -31,11 +31,14 @@ import fr.iutinfo.seatingplan.promo.Promo;
 import fr.iutinfo.seatingplan.promo.PromoRepository;
 import fr.iutinfo.seatingplan.student.Exception.StudentNotFoundException;
 import fr.iutinfo.seatingplan.student.group.Group;
+import fr.iutinfo.seatingplan.student.group.GroupService;
+import fr.iutinfo.seatingplan.student.group.StudentGroup;
 import fr.iutinfo.seatingplan.student.particularity.Particularity;
 import fr.iutinfo.seatingplan.student.particularity.ParticularityRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 @RestController
 @RequestMapping("/api/students")
@@ -46,14 +49,16 @@ public class StudentController {
 	private StudentRepository studentRepository;
 	private PromoRepository promoRepository;
 	private ParticularityRepository particularityRepository;
+	private GroupService groupService;
 
 
 	StudentController(StudentRepository repository, PromoRepository promoRepository,
-					  ParticularityRepository particularityRepository){
+					  ParticularityRepository particularityRepository, GroupService groupService){
 
 		this.studentRepository = repository;
 		this.promoRepository = promoRepository;
 		this.particularityRepository = particularityRepository;
+		this.groupService = groupService;
 	}
 
 
@@ -68,14 +73,16 @@ public class StudentController {
 	}
 
 
-	// ce que le front envoie pour modifier un étudiant : les particularités sont désignées par leur id
+	// ce que le front envoie pour modifier un étudiant : les particularités sont désignées par leur id,
+	// et le groupe par son nom (libre : il est créé dans la promo de l'étudiant s'il n'existe nulle part)
 	public record StudentUpdateRequest(@NotBlank String firstName,
 									   @NotBlank String lastName,
-									   @NotNull Group groupName,
+									   @NotBlank @Size(max = StudentGroup.NAME_MAX_LENGTH) String groupName,
 									   List<String> particularityIds) {}
 
 	// PUT sur un id inconnu : 404 (on ne crée pas d'étudiant par un PUT)
 	@PutMapping("/{id}")
+	@Transactional
 	public Student replaceStudent(@Valid @RequestBody StudentUpdateRequest request, @PathVariable String id) {
 
 		Student student = studentRepository.findById(id)
@@ -87,15 +94,16 @@ public class StudentController {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Une des particularités demandées n'existe pas");
 		}
 
-		// un groupe n'existe que dans sa promotion : G4A ne peut pas aller à un étudiant de BUT1
-		if (student.getPromo() != null && !request.groupName().belongsTo(student.getPromo().getName())) {
+		// un groupe appartient à une promo : sans promo, on ne sait pas à qui rattacher celui de l'étudiant
+		if (student.getPromo() == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-					"Le groupe " + request.groupName() + " n'appartient pas à la promotion " + student.getPromo().getName());
+					"L'étudiant " + id + " n'a pas de promotion : impossible de lui donner un groupe");
 		}
 
 		student.setFirstName(request.firstName().trim());
 		student.setLastName(request.lastName().trim());
-		student.setGroupName(request.groupName());
+		// retrouve le groupe dans la promo de l'étudiant, le crée s'il est libre, refuse (409) s'il est à une autre promo
+		student.setGroup(groupService.attach(student.getPromo(), request.groupName()));
 		student.setParticularities(particularities);
 		return studentRepository.save(student);
 	}
