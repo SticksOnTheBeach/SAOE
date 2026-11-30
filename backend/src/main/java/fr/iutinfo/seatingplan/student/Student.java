@@ -11,15 +11,14 @@ import org.hibernate.annotations.Fetch;
 import org.hibernate.annotations.FetchMode;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import fr.iutinfo.seatingplan.promo.Promo;
 import fr.iutinfo.seatingplan.room.SeatEquipment;
-import fr.iutinfo.seatingplan.student.group.Group;
+import fr.iutinfo.seatingplan.student.group.StudentGroup;
 import fr.iutinfo.seatingplan.student.particularity.Particularity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -46,10 +45,14 @@ public class Student {
     @JoinColumn(name = "promo_id")
     private Promo promo;
 
-    @Enumerated(EnumType.STRING)
-    private Group groupName; // pour que ça soit le groupe donc G1A et ps un entier qui dis qu'il s'agit du groupe 0 donc G1A, car sinon si on change l'ordre bah c'est relou donc voilà
-	
-   
+    // Le groupe de l'étudiant (null = aucun) : une entité, pas un enum, pour que le client
+    // nomme ses groupes comme il veut. La colonne s'appelle group_id ("group" est un mot réservé en SQL).
+    // Le front ne voit que son nom (getGroupName), jamais la relation.
+    @ManyToOne
+    @JoinColumn(name = "group_id")
+    @JsonIgnore
+    private StudentGroup group;
+
     
     // Les particularités de l'étudiant (vide = aucune).
     // SUBSELECT : une seule requête pour charger les particularités de tous les étudiants d'une liste.
@@ -62,11 +65,11 @@ public class Student {
     
     protected Student() {}
     
-    public Student(String firstName, String lastName, Group groupName, Collection<Particularity> particularities, Promo promo) {
+    public Student(String firstName, String lastName, StudentGroup group, Collection<Particularity> particularities, Promo promo) {
     	
         this.firstName = firstName;
         this.lastName = lastName;
-        this.groupName = groupName;
+        this.group = group;
         setParticularities(particularities);
         this.promo = promo;
     }
@@ -76,8 +79,12 @@ public class Student {
     public String getId() { return this.id; }
     public String getFirstName() { return this.firstName; }
     public String getLastName() { return this.lastName; }
-    //public Group getGroupName() { return this.groupName; }
-    public Group getGroupName() { return this.groupName; }
+    @JsonIgnore
+    public StudentGroup getGroup() { return this.group; }
+
+    // le nom du groupe, null si l'étudiant n'en a pas : c'est ce que le front lit et écrit
+    @JsonProperty("groupName")
+    public String getGroupName() { return (this.group == null) ? null : this.group.getName(); }
     public Promo getPromo() { return this.promo; }
     
     public Set<Particularity> getParticularities() { 
@@ -104,8 +111,8 @@ public class Student {
         this.lastName = lastName;
     }
 
-    public void setGroupName(Group groupName) { 
-    	this.groupName = groupName; 
+    public void setGroup(StudentGroup group) {
+    	this.group = group;
     }
     
     // utilisé par le PUT : on remplace les besoins de l'étudiant sans le recréer
