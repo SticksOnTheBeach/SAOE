@@ -7,11 +7,11 @@ import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,14 +30,12 @@ import org.springframework.web.server.ResponseStatusException;
 import fr.iutinfo.seatingplan.promo.Promo;
 import fr.iutinfo.seatingplan.promo.PromoRepository;
 import fr.iutinfo.seatingplan.student.Exception.StudentNotFoundException;
-import fr.iutinfo.seatingplan.student.group.Group;
 import fr.iutinfo.seatingplan.student.group.GroupService;
 import fr.iutinfo.seatingplan.student.group.StudentGroup;
 import fr.iutinfo.seatingplan.student.particularity.Particularity;
 import fr.iutinfo.seatingplan.student.particularity.ParticularityRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 @RestController
@@ -128,12 +126,13 @@ public class StudentController {
 
 
 	// une ligne du CSV, déjà lue et validée
-	private record CsvRow(String firstName, String lastName, Group group, String promoName, List<Particularity> particularities) {}
+	private record CsvRow(String firstName, String lastName, String groupName, String promoName, List<Particularity> particularities) {}
 	
 	// méthod ebaaaaaaad longue mais en gros j'explique dans les commentaires
 	// import csv des étudiants
 	// Format du client : Prénom;Nom;Groupe;Promotion;Particularité 1;Particularité 2 (autant de particularités que de colonnes)
 	// La promotion est dans le fichier : on la retrouve par son nom, ou on la crée.
+	// Le groupe aussi : il est créé dans la promotion de la ligne s'il n'existe nulle part, et refusé s'il est à une autre promotion.
 	// Les particularités sont retrouvées par leur libellé dans la table particularity : en ajouter une ne change pas ce code.
 	@PostMapping("/import")
 	@Transactional
@@ -145,6 +144,8 @@ public class StudentController {
 
 		// 1. tout lire et valider avant d'écrire quoi que ce soit en base : une erreur ne laisse rien derrière elle
 		List<CsvRow> rows = new ArrayList<>();
+		// le nom de promo déjà rencontré pour chaque groupe du fichier : un groupe ne peut pas servir à deux promos
+		Map<String, String> promoByGroup = new HashMap<>();
 		for (int i = 1; i < lines.length; i++) { // lines[0] = l'en-tête, on la saute
 			String line = lines[i];
 			if (line.isBlank()) {
@@ -161,35 +162,31 @@ public class StudentController {
 
 			String firstName = columns[0].trim();
 			String lastName = columns[1].trim();
-			String groupText = columns[2].trim().toUpperCase(Locale.ROOT);
+			String groupName = columns[2].trim();
 			String promoName = columns[3].trim();
 
 			if (firstName.isEmpty() || lastName.isEmpty()) {
 				throw new InvalidCsvException("Ligne " + numeroLigne + " : le prénom et le nom sont obligatoires");
 			}
-			if (groupText.isEmpty()) {
-				throw new InvalidCsvException("Ligne " + numeroLigne + " : le groupe est obligatoire");
+			if (groupName.isEmpty() || groupName.length() > StudentGroup.NAME_MAX_LENGTH) {
+				throw new InvalidCsvException("Ligne " + numeroLigne + " : le groupe est obligatoire ("
+						+ StudentGroup.NAME_MAX_LENGTH + " caractères maximum)");
 			}
 			if (promoName.isEmpty() || promoName.length() > PROMO_NAME_MAX_LENGTH) {
 				throw new InvalidCsvException("Ligne " + numeroLigne + " : la promotion est obligatoire (" + PROMO_NAME_MAX_LENGTH + " caractères maximum)");
 			}
 
-			// le groupe doit être l'un de ceux de l'enum Group : on impose ce format au client
-			Group group;
-			try {
-				group = Group.valueOf(groupText);
-			} catch (IllegalArgumentException e) {
-				throw new InvalidCsvException("Ligne " + numeroLigne + " : groupe inconnu '" + groupText
-						+ "' (groupes acceptés : " + Arrays.toString(Group.values()) + ")");
+			// le groupe appartient à une seule promo : celle qui l'a créé, ou celle qui l'utilise déjà dans ce fichier
+			String groupKey = groupName.toLowerCase(Locale.ROOT);
+			String expectedPromo = promoByGroup.putIfAbsent(groupKey, promoName);
+			if (expectedPromo != null && !expectedPromo.equalsIgnoreCase(promoName)) {
+				throw new InvalidCsvException("Ligne " + numeroLigne + " : le groupe " + groupName
+						+ " est utilisé pour la promotion " + promoName + " alors qu'il l'est déjà pour " + expectedPromo + " dans ce fichier");
 			}
-
-			// le groupe doit appartenir à la promotion de la ligne (G1A..G3B = BUT1, G4A..G6B = BUT2, G7A..G8B = BUT3)
-			if (Group.of(promoName).isEmpty()) {
-				throw new InvalidCsvException("Ligne " + numeroLigne + " : promotion inconnue '" + promoName
-						+ "' (promotions acceptées : " + Group.promoNames() + ")");
-			}
-			if (!group.belongsTo(promoName)) {
-				throw new InvalidCsvException("Ligne " + numeroLigne + " : le groupe " + group + " n'appartient pas à la promotion " + promoName + " (Les groupes de " + promoName + " sont : " + Group.of(promoName) + ")");
+			Optional<Promo> owner = groupService.ownerOf(groupName);
+			if (owner.isPresent() && !owner.get().getName().equalsIgnoreCase(promoName)) {
+				throw new InvalidCsvException("Ligne " + numeroLigne + " : le groupe " + groupName
+						+ " appartient déjà à la promotion " + owner.get().getName());
 			}
 
 			// les colonnes suivantes sont des particularités ; une cellule vide est ignorée
@@ -206,21 +203,24 @@ public class StudentController {
 				particularities.add(found);
 			}
 
-			rows.add(new CsvRow(firstName, lastName, group, promoName, particularities));
+			rows.add(new CsvRow(firstName, lastName, groupName, promoName, particularities));
 		}
 
 		if (rows.isEmpty()) {
 			throw new InvalidCsvException("Le fichier ne contient aucun étudiant");
 		}
 
-		// 2. tout est valide : on retrouve (ou on crée) chaque promotion une seule fois, puis on crée les étudiants
+		// 2. tout est valide : on retrouve (ou on crée) chaque promotion et chaque groupe une seule fois, puis on crée les étudiants
 		Map<String, Promo> promos = new HashMap<>();
+		Map<String, StudentGroup> groups = new HashMap<>();
 		List<Student> students = new ArrayList<>();
 		for (CsvRow row : rows) {
 			Promo promo = promos.computeIfAbsent(row.promoName().toLowerCase(Locale.ROOT),
 					key -> promoRepository.findByNameIgnoreCase(row.promoName())
 							.orElseGet(() -> promoRepository.save(new Promo(row.promoName()))));
-			students.add(new Student(row.firstName(), row.lastName(), row.group(), row.particularities(), promo));
+			StudentGroup group = groups.computeIfAbsent(row.groupName().toLowerCase(Locale.ROOT),
+					key -> groupService.attach(promo, row.groupName()));
+			students.add(new Student(row.firstName(), row.lastName(), group, row.particularities(), promo));
 		}
 
 		// 3. enregistrer
