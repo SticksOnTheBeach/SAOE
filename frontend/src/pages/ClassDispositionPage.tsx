@@ -1,7 +1,7 @@
 import { useLocation } from 'react-router'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { intToExcelCol } from 'excel-column-name'
+import { intToExcelCol } from '../utils/excelColumn'
 
 interface SeatData {
   row: number
