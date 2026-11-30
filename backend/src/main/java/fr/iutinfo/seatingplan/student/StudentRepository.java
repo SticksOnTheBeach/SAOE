@@ -10,4 +10,8 @@ public interface StudentRepository extends JpaRepository<Student, String> {
 	List<Student> findByFirstName(String firstName);
 	long countByPromoId(Long promoId);
 	void deleteByPromoId(Long promoId);
+
+	// les étudiants d'un groupe : pour savoir si on peut le supprimer, et pour les supprimer avec lui
+	long countByGroupId(Long groupId);
+	void deleteByGroupId(Long groupId);
 }
