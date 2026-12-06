@@ -12,6 +12,7 @@ import PromoPage from './pages/PromoPage'
 import PromoDetailPage from './pages/PromoDetailPage'
 import ProfilePage from './pages/ProfilePage'
 import PlanTestPage from './pages/PlanTestPage'
+import PlacementPage from './pages/PlacementPage'
 
 function App() {
   return (
@@ -29,6 +30,7 @@ function App() {
         <Route path="/Profile" element={<ProfilePage />} />
         <Route path="/Test" element={<TestPage />} />
         <Route path="/PlanTest" element={<PlanTestPage />} />
+        <Route path="/PlacementPage" element={<PlacementPage />} />
       </Route>
     </Routes>
   )

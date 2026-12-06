@@ -6,7 +6,7 @@ function Header() {
   const { pathname } = useLocation()
 
   return (
-    <header className="flex justify-between gap-6 bg-[#B51621] px-1 py-0.5 text-white shadow-md">
+    <header className="flex items-center justify-between gap-6 bg-[#B51621] px-1 py-0.5 text-white shadow-md">
       <div className="flex justify-between gap-30 px-6 py-4">
         <Link className="flex items-center gap-6" to="/">
           <img src="/logo.png" alt="" className="h-15 w-15" />
@@ -21,12 +21,12 @@ function Header() {
         </div>
       </div>
 
-      <div className="flex justify-center relative h-18 w-30 pt-4 cursor-pointer" onClick={() => setIsMenuOpen((open) => !open)}>
+      <div className="relative ml-auto mr-4 flex shrink-0 items-center gap-2 cursor-pointer hover:invert-[10%]" onClick={() => setIsMenuOpen((open) => !open)}>
         <img src="/mael.jpg" alt="" className="size-14 shrink-0 rounded-full object-cover" />
         <img
           src={isMenuOpen ? '/pp_closed.png' : '/pp_extended.png'}
           alt="Menu Utilisateur"
-          className="h-full min-w-0 scale-125 flex-1 object-contain object-left pr-5 pl-4 origin-right"
+          className="h-14 w-8 shrink-0 object-contain"
         />
         {isMenuOpen && (
           <div className="absolute top-full right-0 mt-2 w-48 bg-white border border-gray-200 rounded-md shadow-lg z-50 text-black">
