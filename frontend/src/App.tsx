@@ -18,9 +18,9 @@ function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
+        <Route index element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route index element={<HomePage />} />
         <Route path="/Room" element={<RoomPage />} />
         <Route path="/ClassDisposition" element={<ClassDispositionPage />} />
         <Route path="/History" element={<HistoryPage />} />
