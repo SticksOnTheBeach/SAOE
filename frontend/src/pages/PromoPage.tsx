@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 
 interface Promo {
   id: number
@@ -31,6 +31,7 @@ function PromoPage() {
   const dialogConfirmStudent = useRef<HTMLDialogElement>(null)
   const dialogChargement = useRef<HTMLDialogElement>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [editingId, setEditingId] = useState(false)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [deletingStudentId, setDeletingStudentId] = useState<number | null>(null)
@@ -284,12 +285,38 @@ function PromoPage() {
     }
   }
 
+  const handleImportClick = () => {
+    fileInputRef.current?.click() // ouvre l'explorateur de fichiers
+  }
 
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    console.log(file.name, file.size, file.type)
+
+    // Exemple : lire le contenu en texte
+    const reader = new FileReader()
+    reader.onload = () => console.log(reader.result)
+    reader.readAsText(file)
+
+    e.target.value = ''
+  }
 
   return (
   <div>
     {/* Page */}
-    <h1 className='text-4xl text-center pt-5 pb-10 text-[#4D4D4D]'>Gestion des promotions</h1>
+    <h1 className='text-4xl text-center pt-5 pb-5 text-[#4D4D4D]'>Gestion des promotions</h1>
+    <div className='flex justify-center pb-10'>
+        <button onClick={handleImportClick} className='border-2 border-gray-400 px-15 py-4 rounded-md hover:bg-gray-200 hover:border-gray-300'>Importer un CSV</button>
+        <input
+          type="file"
+          ref={fileInputRef}
+          onChange={handleFileChange}
+          accept=".csv"
+          style={{ display: "none" }}
+        />
+    </div>
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 md:gap-6 2xl:gap-10 px-4 sm:px-6 lg:px-10 2xl:px-20 pb-10">
         <div onClick={() => openPromoDialog(null)} className="cursor-pointer flex items-center justify-center aspect-[4/3] min-w-0 overflow-hidden p-4 rounded-4xl bg-gray-200 hover:bg-gray-300">
             <p className="text-8xl text-center text-[#4D4D4D] select-none">+</p>
