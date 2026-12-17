@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 
 interface Room {
   id: string
@@ -52,7 +52,6 @@ function RoomPage() {
   const [selectedPromoId, setSelectedPromoId] = useState('')
   const [promosLoading, setPromosLoading] = useState(true)
   const [promosError, setPromosError] = useState('')
-  const [selectedCells, setSelectedCells] = useState<string[]>([])
   const availableSeats = selectedRoom?.usableSeatCount ?? 0
 
   function openPlanDialog(room: Room) {
@@ -288,6 +287,8 @@ function RoomPage() {
   return (
       <div>
         <h1 className='text-4xl text-center pt-5 text-[#4D4D4D]'>Gestionnaire des salles</h1>
+        {duplicateError && <p role="alert" className="text-center text-red-700">{duplicateError}</p>}
+        {message && <p role="status" className="text-center">{message}</p>}
         {planConfirmation && <p role="status" className="text-center">{planConfirmation}</p>}
         {duplicateError && <p role="alert" className="text-center text-red-700">{duplicateError}</p>}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 md:gap-6 2xl:gap-10 px-4 sm:px-6 lg:px-10 2xl:px-20 py-10">

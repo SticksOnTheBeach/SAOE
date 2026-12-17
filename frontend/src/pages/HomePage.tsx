@@ -5,21 +5,29 @@ function HomePage() {
       <div className="flex flex-col text-center gap-10">
 
         <div className="flex flex-col text-center gap-2 pt-5">
-          <h1 className="text-3xl text-[#B51621]">BIENVENUE SUR SAOE</h1>
-          <h2 className="text-2xl text-[#B51621]">Le système de génération de plan de classe</h2>
+          <h1 className="text-5xl text-[#B51621]">BIENVENUE SUR SAOE</h1>
+          <h2 className="text-3xl text-[#B51621]">Le système de génération de plan de classe</h2>
         </div> 
 
-        <div className="siwe flex flex-col gap-2">
-          <p className="text-[#B51621]">Afin de créer vos promos et groupes d'élève allez dans le menus indiqué:</p>
-          <img src="/promo.png" alt="Comment créer sa promo"  className="w-250 h-auto" />
-        </div>
-        <div className="siwe flex flex-col gap-2">
-          <p className="text-[#B51621]">Vous pouvez ensuite créer une salle de classe, ou en utiliser une déjà enregistrée:</p>
-          <img src="/salle.png" alt="Comment créer sa salle part.1"  className="h-auto w-250" />
-        </div>
-        <div className="siwe flex flex-col gap-2">
-          <p className="text-[#B51621]">Pour en créer une nouvelle:</p>
-          <img src="/ajoutsalle.png" alt="Comment créer sa salle part.2"  className="h-auto w-250" />
+        <div className="bg-gray-100 rounded-md">
+          <h2 className="text-2xl">Plans de classe récents</h2>
+          <div className="flex flex-between">
+            <div className="cursor-pointer group flex items-center justify-center aspect-[4/3] min-w-0 overflow-hidden p-4 rounded-4xl bg-gray-200 hover:bg-gray-300">
+              <div className="w-full min-w-0">
+                <p className="text-2xl 2xl:text-4xl truncate text-center text-[#4D4D4D] select-none">Placement 1</p>
+                <div className="flex justify-center mt-3 2xl:mt-6 gap-2 visible md:invisible md:group-hover:visible md:group-focus-within:visible">
+                  <img src="/pen.svg" alt="Modifier" title="Modifier" className="w-12 h-12 2xl:w-15 2xl:h-15 shrink-0 object-contain bg-gray-400 p-2 2xl:p-3 rounded-md hover:bg-gray-500"/>
+                  <img src="/duplicate.svg" alt={`Dupliquer la salle`} title="Dupliquer la salle" className="w-12 h-12 2xl:w-15 2xl:h-15 shrink-0 object-contain bg-gray-400 p-2 2xl:p-3 rounded-md hover:bg-gray-500"/>
+                  <img src="/trash.svg" alt="Supprimer" title="Supprimer" className='w-12 h-12 2xl:w-15 2xl:h-15 shrink-0 object-contain bg-gray-400 p-2 2xl:p-3 rounded-md hover:bg-gray-500'/>
+                </div>
+              </div>
+            </div>
+            <div>Placement 2</div>
+            <div>Placement 3</div>
+            <div>Placement 4</div>
+            <div>Placement 5</div>
+            <div>Placement 6</div>
+          </div>
         </div>
       </div>
 
