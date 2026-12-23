@@ -18,6 +18,13 @@ smart-drop-down-list.amenities-dropdown {
   --smart-ui-state-border-hover: rgb(29, 29, 29);
 }
 
+/* Menus déroulants de PlacementPage uniquement : fond gray-200, bordure de 2px gray-500 comme l'input "Nom du placement" */
+smart-drop-down-list.amenities-dropdown.placement-dropdown {
+  --smart-background: var(--color-gray-200);
+  --smart-border: var(--color-gray-500);
+  --smart-border-width: 2px;
+}
+
 .amenities-dropdown > .smart-container,
 .amenities-dropdown > .smart-container > .smart-content,
 .amenities-dropdown > .smart-container > .smart-content > .smart-buttons-container {
