@@ -21,7 +21,7 @@ function Header() {
       </div>
 
       <div className="relative ml-auto mr-4 flex shrink-0 items-center gap-2 cursor-pointer hover:invert-[10%]" onClick={() => setIsMenuOpen((open) => !open)}>
-        <img src="/mael.jpg" alt="" className="size-14 shrink-0 rounded-full object-cover" />
+        <img src="/pp_default.png" alt="" className="size-14 shrink-0 rounded-full object-cover" />
         <img
           src={isMenuOpen ? '/pp_closed.png' : '/pp_extended.png'}
           alt="Menu Utilisateur"
