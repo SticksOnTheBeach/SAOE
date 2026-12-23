@@ -34,7 +34,22 @@ function ClassDispositionPage() {
   const location = useLocation()
   const data = location.state as RoomState | null
   const [isMultiple, setIsMultiple] = useState(false)
-  const [menuPos, setMenuPos] = useState({ x: 0, y: 0 })
+  // Position du menu de sélection simple : coin au clic, retourné vers le haut / la gauche s'il dépasse de la fenêtre
+  const [menuPos, setMenuPos] = useState({ x: 0, y: 0, up: false, left: false })
+
+  // Ouvre un menu au point (x, y), puis le mesure pour savoir s'il a la place de s'ouvrir vers le bas et vers la droite
+  function openMenuAt(dialog: HTMLDialogElement | null, x: number, y: number) {
+    if (!dialog) return
+    dialog.showModal()
+    const { width, height } = dialog.getBoundingClientRect()
+    setMenuPos({ x, y, up: y + height > window.innerHeight, left: x + width > window.innerWidth })
+  }
+
+  const menuStyle = {
+    left: `${menuPos.x}px`,
+    top: `${menuPos.y}px`,
+    transform: `translate(${menuPos.left ? '-100%' : '0'}, ${menuPos.up ? '-100%' : '0'})`,
+  }
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [selectedCell, setSelectedCell] = useState<{ row: number; column: number } | null>(null)
@@ -90,8 +105,7 @@ function ClassDispositionPage() {
   const handleCellClick = (e: React.MouseEvent<HTMLDivElement>, row: number, column: number) => {
     if (!isMultiple) {
       setSelectedCell({ row, column })
-      setMenuPos({ x: e.clientX, y: e.clientY })
-      dialogChoicePlacementSingle.current?.showModal()
+      openMenuAt(dialogChoicePlacementSingle.current, e.clientX, e.clientY)
     } else {
       const key = `${row}-${column}`
       setSelectedCells((prev) =>
@@ -422,26 +436,26 @@ function ClassDispositionPage() {
       </dialog>
       
       {/* Dialog placement */}
-      <dialog ref={dialogChoicePlacementSingle} onClick={(e) => { if (e.target === dialogChoicePlacementSingle.current) dialogChoicePlacementSingle.current?.close() }} style={{ left: `${menuPos.x}px`, top: `${menuPos.y}px` }} className="m-0 fixed w-50 h-min rounded-md bg-transparent backdrop:bg-black/50">
+      <dialog ref={dialogChoicePlacementSingle} onClick={(e) => { if (e.target === dialogChoicePlacementSingle.current) dialogChoicePlacementSingle.current?.close() }} style={menuStyle} className="m-0 fixed w-50 h-min rounded-md bg-transparent backdrop:bg-black/50">
         <div className='p-2 bg-gray-600/75'>
           <p className='text-center pt-2 pb-4 text-xl text-white'>Statut du placement</p>
           <div className='rounded-md cursor-pointer'>
             <div className='flex gap-2 bg-[#AAD690] hover:bg-[#BFE3A8] p-2'><img src="/valid.png" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p onClick={() => handleSelectStatus('disponible')}>Disponible</p></div>
             <div className='flex gap-2 bg-[#A84747] hover:bg-[#B56060] p-2'><img src="/cross.png" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p onClick={() => handleSelectStatus('interdite')}>Interdite</p></div>
             <div className='flex gap-2 bg-[#EBEBEB] hover:bg-[#F5F5F5] p-2'><img src="/empty.png" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p onClick={() => handleSelectStatus('couloir')}>Couloir</p></div>
-            <div onClick={() => {dialogChoicePlacementSingle.current?.close(); dialogChoicePlacementSingleArangement.current?.showModal()}} className='flex gap-2 bg-[#8F72B0] hover:bg-[#A08ABA] p-2'><img src="/chair.png" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p>Aménagement(s)</p></div>
+            <div onClick={() => {dialogChoicePlacementSingle.current?.close(); openMenuAt(dialogChoicePlacementSingleArangement.current, menuPos.x, menuPos.y)}} className='flex gap-2 bg-[#8F72B0] hover:bg-[#A08ABA] p-2'><img src="/chair.png" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p>Aménagement(s)</p></div>
           </div>
         </div>
       </dialog>
       
       {/* Dialog placement dispo */}
-      <dialog ref={dialogChoicePlacementSingleArangement} onClick={(e) => { if (e.target === dialogChoicePlacementSingleArangement.current) dialogChoicePlacementSingleArangement.current?.close() }} style={{ left: `${menuPos.x}px`, top: `${menuPos.y}px` }} className="m-0 fixed w-50 h-min rounded-md bg-transparent backdrop:bg-black/50">
+      <dialog ref={dialogChoicePlacementSingleArangement} onClick={(e) => { if (e.target === dialogChoicePlacementSingleArangement.current) dialogChoicePlacementSingleArangement.current?.close() }} style={menuStyle} className="m-0 fixed w-50 h-min rounded-md bg-transparent backdrop:bg-black/50">
         <div className='p-2 bg-gray-600/75'>
           <p className='text-center pt-2 pb-4 text-xl text-white'>Type d'aménagement</p>
           <div className='rounded-md cursor-pointer'>
             <div onClick={() => toggleEquipment('POWER_OUTLET')} className='flex gap-2 bg-[#A1A1A1] hover:bg-[#BFBFBF] p-2'><img src="/light.svg" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p className='text-gray-700'>Prise électrique {selectedCell && cellEquipment[`${selectedCell.row}-${selectedCell.column}`]?.includes('POWER_OUTLET') ? '✓' : ''}</p></div>
             <div onClick={() => toggleEquipment('PRM')} className='flex gap-2 bg-[#D4D4D4] hover:bg-[#E3E3E3] p-2'><img src="/person-wheelchair.svg" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p className='text-gray-700'>Accès PMR {selectedCell && cellEquipment[`${selectedCell.row}-${selectedCell.column}`]?.includes('PRM') ? '✓' : ''}</p></div>
-            <div onClick={() => {dialogChoicePlacementSingleArangement.current?.close(); dialogChoicePlacementSingle.current?.showModal()}} className='flex justify-center gap-2 bg-[#A1A1A1] hover:bg-[#BFBFBF] p-2'><img src="/exit.svg" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p className='text-gray-700'>Retour</p></div>
+            <div onClick={() => {dialogChoicePlacementSingleArangement.current?.close(); openMenuAt(dialogChoicePlacementSingle.current, menuPos.x, menuPos.y)}} className='flex justify-center gap-2 bg-[#A1A1A1] hover:bg-[#BFBFBF] p-2'><img src="/exit.svg" className='w-5 h-auto border-0 border-gray-900 rounded-md invert-[25%]' alt="" /><p className='text-gray-700'>Retour</p></div>
           </div>
         </div>
       </dialog>
