@@ -16,16 +16,16 @@ function ProfilePage() {
   return (
     <div className='bg-gray-200'>
       <div className="relative overflow-hidden">
-        <img src="/bg-profile.jpg" className="h-full w-full object-cover blur-sm scale-110" alt="Fond flouté"/>
+        <img src="/bg-profile.jpg" className="h-full w-full object-cover blur-sm scale-110 z-0" alt="Fond flouté"/>
       </div>
 
       <div className='flex flex-col items-center gap-10 -mt-[5%] z-10 relative'>
         <div className='flex items-center justify-center bg-gray-200 rounded-full w-60 h-60'>
-          <img src="pp.jpg" alt="" className='rounded-full h-50 h-50' />
+          <img src="pp.jpeg" alt="" className='rounded-full h-50 h-50' />
         </div>
         <div className='flex gap-5 flex-col text-center'>
-          <h2 className='text-6xl font-bold'>Boucher Natacha</h2>
-          <h3 className='text-3xl'>nboucher1</h3>
+          <h2 className='text-6xl font-bold'>Nom Prenom</h2>
+          <h3 className='text-3xl'>identifiant</h3>
         </div>
       </div>
 
@@ -64,7 +64,7 @@ function ProfilePage() {
                     <p>Email</p>
                   </th>
                   <td>
-                    <p>bnatacha@gmail.com</p>
+                    <p>etudiantlambda@etu.unilim.fr</p>
                   </td>
                   <td>
                     <button className='p-2 border-2 border-gray-500 rounded-md hover:bg-gray-100'>Modifier</button>
@@ -75,7 +75,7 @@ function ProfilePage() {
                     <p>Téléphone</p>
                   </th>
                   <td>
-                    <p>07 66 28 11 83</p>
+                    <p>07 00 00 00 00</p>
                   </td>
                   <td>
                     <button className='p-2 border-2 border-gray-500 rounded-md hover:bg-gray-100'>Modifier</button>

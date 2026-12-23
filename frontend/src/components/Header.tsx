@@ -6,7 +6,7 @@ function Header() {
   const { pathname } = useLocation()
 
   return (
-    <header className="flex items-center justify-between gap-6 bg-[#B51621] px-1 py-0.5 text-white shadow-md">
+    <header className="flex items-center justify-between gap-6 bg-[#B51621] px-1 py-0.5 text-white shadow-md relative z-1000">
       <div className="flex justify-between gap-30 px-6 py-4">
         <Link className="flex items-center gap-6" to="/">
           <img src="/logo.png" alt="" className="h-15 w-15" />
