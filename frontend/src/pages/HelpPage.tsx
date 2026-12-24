@@ -1,18 +1,22 @@
 import { useState } from "react"
 
 function HelpPage() {
-  const [tutoSelected, setTutoSelected] = useState<number | null>(null)
+  const [tutoSelected, setTutoSelected] = useState<number | null>(0)
+  
   return (
     <div>
       <h1 className='text-4xl text-center pt-5 pb-10 text-[#4D4D4D]'>Tutoriels</h1>
       <div className="flex flex-col mx-[20%]"> 
         <div className="flex space-between bg-gray-200 border-1 border-gray-500">
-          <h2 onClick={() => setTutoSelected(1)} className="flex-1 text-center border-1 border-gray-500 py-3 hover:bg-gray-300 cursor-pointer">Promotions</h2>
-          <h2 onClick={() => setTutoSelected(2)} className="flex-1 text-center border-1 border-gray-500 py-3 hover:bg-gray-300 cursor-pointer">Salles</h2>
-          <h2 onClick={() => setTutoSelected(3)} className="flex-1 text-center border-1 border-gray-500 py-3 hover:bg-gray-300 cursor-pointer">Controles</h2>
-          <h2 onClick={() => setTutoSelected(4)} className="flex-1 text-center border-1 border-gray-500 py-3 hover:bg-gray-300 cursor-pointer">Profil</h2>
+          <h2 onClick={() => setTutoSelected(1)} className={`flex-1 text-center border-1 border-gray-500 py-3 cursor-pointer ${tutoSelected == 1 ? 'bg-gray-200 font-bold' : 'bg-gray-300 hover:bg-gray-200'}`}>Promotions</h2>
+          <h2 onClick={() => setTutoSelected(2)} className={`flex-1 text-center border-1 border-gray-500 py-3 cursor-pointer ${tutoSelected == 2 ? 'bg-gray-200 font-bold' : 'bg-gray-300 hover:bg-gray-200'}`}>Salles</h2>
+          <h2 onClick={() => setTutoSelected(3)} className={`flex-1 text-center border-1 border-gray-500 py-3 cursor-pointer ${tutoSelected == 3 ? 'bg-gray-200 font-bold' : 'bg-gray-300 hover:bg-gray-200'}`}>Controles</h2>
+          <h2 onClick={() => setTutoSelected(4)} className={`flex-1 text-center border-1 border-gray-500 py-3 cursor-pointer ${tutoSelected == 4 ? 'bg-gray-200 font-bold' : 'bg-gray-300 hover:bg-gray-200'}`}>Profil</h2>
         </div>
         <div className="bg-gray-200">
+          <div className={`${tutoSelected == 0 ? '' : 'hidden'}`}>
+            <p className="text-center text-2xl my-50">Choisissez une catégorie</p>
+          </div>
           <div className={`${tutoSelected == 1 ? '' : 'hidden'}`}>
             <img src="/tuto/header_promo.png" alt="" />
             <h3 className="text-center my-5 text-xl">Gestion et creation des promotions</h3>
